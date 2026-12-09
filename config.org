@@ -80,6 +80,7 @@
   		    :height 130
   		    :weight 'regular)
   (load-theme 'wombat t)
+  (setq make-backup-files nil)
 #+end_src
 
 ** General Keybinds
