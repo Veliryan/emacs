@@ -1,0 +1,10 @@
+# Blacklist ALL
+*
+.*
+
+# Whitelist
+!.gitignore
+!early-init.el
+!init.el
+!config.org
+!README.md
