@@ -1,24 +1,40 @@
-#+TITLE: Veliryan's GNU Emacs Config
+#+TITLE: Veliryan's GNU Emacs
 #+AUTHOR: Veliryan
-#+DESCRIPTION: An actually usable GNU Emacs Configuration
+#+DESCRIPTION: A GNU Emacs Config
 #+STARTUP: showeverything
-#+OPTIONS: toc:2
+#+OPTIONS: toc:4
 
+* TABLE OF CONTENTS :toc:
+- [[#important-setup][IMPORTANT SETUP]]
+  - [[#prerequisit][Prerequisit]]
+  - [[#package-manager][Package Manager]]
+  - [[#basic-settings][Basic Settings]]
+- [[#basic-plugins][BASIC PLUGINS]]
+  - [[#org-mode][Org Mode]]
+  - [[#sudo-edit][Sudo Edit]]
+  - [[#which-key][Which Key]]
+  - [[#evil-mode][Evil Mode]]
+  - [[#general-keybinds][General Keybinds]]
+- [[#advanced-plugins][Advanced Plugins]]
+  - [[#autocomplete][Autocomplete]]
+  - [[#lsp][Lsp]]
+
+* IMPORTANT SETUP
+** Prerequisit
 #+begin_src emacs-lisp
-;;; ... -*- lexical-binding: nil -*-
+  ;; -*- lexical-binding: nil -*-
 #+end_src
 
-* IMPORTANT PROGRAMS
-** Package Manager (elpaca)
+** Package Manager
 #+begin_src emacs-lisp
   (defvar elpaca-installer-version 0.12)
   (defvar elpaca-directory (expand-file-name "elpaca/" user-emacs-directory))
   (defvar elpaca-builds-directory (expand-file-name "builds/" elpaca-directory))
   (defvar elpaca-sources-directory (expand-file-name "sources/" elpaca-directory))
   (defvar elpaca-order '(elpaca :repo "https://github.com/progfolio/elpaca.git"
-                                :ref nil :depth 1 :inherit ignore
-                                :files (:defaults "elpaca-test.el" (:exclude "extensions"))
-                                :build (:not elpaca-activate)))
+  			      :ref nil :depth 1 :inherit ignore
+  			      :files (:defaults "elpaca-test.el" (:exclude "extensions"))
+  			      :build (:not elpaca-activate)))
   (let* ((repo  (expand-file-name "elpaca/" elpaca-sources-directory))
          (build (expand-file-name "elpaca/" elpaca-builds-directory))
          (order (cdr elpaca-order))
@@ -28,20 +44,20 @@
       (make-directory repo t)
       (when (<= emacs-major-version 28) (require 'subr-x))
       (condition-case-unless-debug err
-          (if-let* ((buffer (pop-to-buffer-same-window "*elpaca-bootstrap*"))
-                    ((zerop (apply #'call-process `("git" nil ,buffer t "clone"
-                                                    ,@(when-let* ((depth (plist-get order :depth)))
-                                                        (list (format "--depth=%d" depth) "--no-single-branch"))
-                                                    ,(plist-get order :repo) ,repo))))
-                    ((zerop (call-process "git" nil buffer t "checkout"
-                                          (or (plist-get order :ref) "--"))))
-                    (emacs (concat invocation-directory invocation-name))
-                    ((zerop (call-process emacs nil buffer nil "-Q" "-L" "." "--batch"
-                                          "--eval" "(byte-recompile-directory \".\" 0 'force)")))
-                    ((require 'elpaca))
-                    ((elpaca-generate-autoloads "elpaca" repo)))
-              (progn (message "%s" (buffer-string)) (kill-buffer buffer))
-            (error "%s" (with-current-buffer buffer (buffer-string))))
+  	(if-let* ((buffer (pop-to-buffer-same-window "*elpaca-bootstrap*"))
+  		  ((zerop (apply #'call-process `("git" nil ,buffer t "clone"
+  						  ,@(when-let* ((depth (plist-get order :depth)))
+  						      (list (format "--depth=%d" depth) "--no-single-branch"))
+  						  ,(plist-get order :repo) ,repo))))
+  		  ((zerop (call-process "git" nil buffer t "checkout"
+  					(or (plist-get order :ref) "--"))))
+  		  (emacs (concat invocation-directory invocation-name))
+  		  ((zerop (call-process emacs nil buffer nil "-Q" "-L" "." "--batch"
+  					"--eval" "(byte-recompile-directory \".\" 0 'force)")))
+  		  ((require 'elpaca))
+  		  ((elpaca-generate-autoloads "elpaca" repo)))
+  	    (progn (message "%s" (buffer-string)) (kill-buffer buffer))
+  	  (error "%s" (with-current-buffer buffer (buffer-string))))
         ((error) (warn "%s" err) (delete-directory repo 'recursive))))
     (unless (require 'elpaca-autoloads nil t)
       (require 'elpaca)
@@ -50,115 +66,72 @@
   (add-hook 'after-init-hook #'elpaca-process-queues)
   (elpaca `(,@elpaca-order))
   (elpaca elpaca-use-package
-  	(elpaca-use-package-mode))
+    (elpaca-use-package-mode))
 #+end_src
 
-** Evil (extensive vi layer)
-#+begin_src emacs-lisp
-  (use-package evil
-    :ensure t
-    :demand t
-    :init
-    (setq evil-want-integration t)
-    (setq evil-want-keybinding nil)
-    (setq evil-vsplit-window-right t)
-    (setq evil-split-window-below t)
-    (evil-mode))
-  (use-package evil-collection
-    :ensure t
-    :demand t
-    :after evil
-    :config
-    (setq evil-collection-mode-list '(dashboard dired ibuffer))
-    (evil-collection-init))
-#+end_src
-
-** Theme and Font
+** Basic Settings
+*** Font
 #+begin_src emacs-lisp
   (set-face-attribute 'default nil
-  		    :font "0xProto Nerd Font Mono"
+  		    :font "VictorMono Nerd Font"
   		    :height 130
   		    :weight 'regular)
-  (load-theme 'wombat t)
-  (setq make-backup-files nil)
 #+end_src
 
-** General Keybinds
+*** Theme
 #+begin_src emacs-lisp
-  (use-package general
-    :ensure t
-    :demand t
-    :config
-    (general-evil-setup)
-
-    (general-create-definer dt/leader-keys
-  			  :states '(normal insert visual emacs)
-  			  :keymaps 'override
-  			  :prefix "SPC"
-  			  :global-prefix "C-SPC")
-    (dt/leader-keys
-     "b" '(:ignore t :wk "Buffer")
-     "bb" '(switch-to-buffer :wk "Switch Bufferr")
-     "bk" '(kill-this-buffer :wk  "Kill this Buffer")
-     "bl" '(next-buffer :wk "Next Buffer")
-     "bh" '(previous-buffer :wk "Previous Buffer")
-     "br" '(revert-buffer :wk "Reload Buffer"))
-
-    ;; Register LSP bindings only after general has created dt/leader-keys.
-    ;; Keeping them in this :config block also makes this safe with Elpaca's
-    ;; asynchronous package installation/activation.
-    (dt/leader-keys
-     "l"  '(:ignore t :wk "LSP")
-     "ld" '(lsp-find-definition :wk "Go to definition")
-     "lD" '(lsp-find-declaration :wk "Go to declaration")
-     "li" '(lsp-find-implementation :wk "Go to implementation")
-     "lt" '(lsp-find-type-definition :wk "Go to type definition")
-     "lr" '(lsp-find-references :wk "Find references")
-     "ln" '(lsp-rename :wk "Rename symbol")
-     "la" '(lsp-execute-code-action :wk "Code actions")
-     "lh" '(lsp-describe-thing-at-point :wk "Hover documentation")
-     "lf" '(lsp-format-buffer :wk "Format buffer")
-     "ls" '(lsp-workspace-symbol :wk "Workspace symbols")
-     "le" '(flycheck-list-errors :wk "List diagnostics")
-     "lR" '(lsp-workspace-restart :wk "Restart LSP server")))
+  (load-theme 'wombat t)
 #+end_src
 
-* GRAPHICAL USER INTERFACE
-** Menubar, Toolbars, Scrollbar
+*** Visuals
 #+begin_src emacs-lisp
   (menu-bar-mode -1)
   (tool-bar-mode -1)
   (scroll-bar-mode -1)
-#+end_src
-
-** Line Number, Truncated Lines
-#+begin_src emacs-lisp
   (global-display-line-numbers-mode 1)
   (global-visual-line-mode t)
 #+end_src
 
-* ORG MODE
-** Enable Table of Contents
+*** Other
+#+begin_src emacs-lisp
+  (setq make-backup-files nil)
+  (setq inhibit-startup-message t)
+  (electric-pair-mode 1)
+#+end_src
+
+* BASIC PLUGINS
+** Org Mode
+*** Table of Contents
 #+begin_src emacs-lisp
   (use-package toc-org
     :ensure t
-    :demand t
     :commands toc-org-enable
-    :init (add-hook 'org-mode-look 'toc-org-enable))
+    :init (add-hook 'org-mode-look 'toc-org-enable)
+  (toc-org-mode))
 #+end_src
 
-** Enabling Org Bullets
+*** Org Bullets
 #+begin_src emacs-lisp
-  (add-hook 'org-mode-hook 'org-indent-mode)
+  (add-hook 'org-mode-hook 'org-indent-mode
   	  (use-package org-bullets :ensure t :demand t)
-  	  (add-hook 'org-mode-hook (lambda () (org-bullets-mode 1)))
+  	  (add-hook 'org-mode-hook (lambda () (org-bullets-mode 1))))
 #+end_src
 
-* WHICH-KEY
+*** Org Tempo
+#+begin_src emacs-lisp
+  (require 'org-tempo)
+#+end_src
+
+** Sudo Edit
+#+begin_src emacs-lisp
+  (use-package sudo-edit
+    :ensure t)
+#+end_src
+
+** Which Key
 #+begin_src emacs-lisp
   (use-package which-key
     :ensure t
-    :demand t
     :init
     (which-key-mode 1)
     :config
@@ -176,181 +149,134 @@
   	which-key-seperator "->" ))
 #+end_src
 
-* LANGUAGE SERVER PROTOCOL (LSP)
-** Completion, Diagnostics and Snippets
+
+** Evil Mode
 #+begin_src emacs-lisp
-    ;; Completion UI.  LSP completion is provided through completion-at-point
-    ;; (CAPF), so Company uses company-capf rather than the obsolete company-lsp.
-    (use-package company
-      :ensure t
-      :hook (after-init . global-company-mode)
-      :init
-      (setq company-idle-delay 0.15
-            company-minimum-prefix-length 1
-            company-selection-wrap-around t
-            company-tooltip-align-annotations t))
-
-    ;; Snippets are useful for language templates and LSP completion items.
-    (use-package yasnippet
-        :ensure t
-        :hook ((prog-mode . yas-minor-mode)
-                (lsp-mode . yas-minor-mode)))
-
-    (use-package yasnippet-snippets
-      :ensure t
-      :after yasnippet)
-
-    ;; LSP diagnostics are routed through Flycheck.
-    (use-package flycheck
-      :ensure t
-      :hook (after-init . global-flycheck-mode))
-#+end_src
-
-** LSP Core and UI
-#+begin_src emacs-lisp
-  (use-package lsp-mode
+  (use-package evil
     :ensure t
-    :commands (lsp lsp-deferred)
+    :demand t
     :init
-    (setq lsp-keymap-prefix "C-c l"
-          lsp-completion-provider :capf
-          lsp-diagnostics-provider :flycheck
-          lsp-idle-delay 0.5
-          lsp-log-io nil
-          lsp-auto-configure t
-          lsp-enable-snippet t
-          lsp-enable-symbol-highlighting t
-          lsp-signature-auto-activate t
-          lsp-headerline-breadcrumb-enable t
-          lsp-modeline-diagnostics-enable t
-          lsp-modeline-code-actions-enable t
-          lsp-lens-enable t
-          lsp-semantic-tokens-enable t
-          lsp-file-watch-threshold 2000
-          ;; clangd: index the whole project and expose clang-tidy diagnostics.
-          lsp-clients-clangd-args '("--background-index" "--clang-tidy"))
-    :hook ((c-mode . lsp-deferred)
-           (c++-mode . lsp-deferred)
-           (c-ts-mode . lsp-deferred)
-           (c++-ts-mode . lsp-deferred)
-           (java-mode . lsp-deferred)
-           (java-ts-mode . lsp-deferred)
-           (sh-mode . lsp-deferred)
-           (bash-ts-mode . lsp-deferred))
+    (setq evil-want-integration t)
+    (setq evil-want-keybinding nil)
+    (setq evil-vsplit-window-right t)
+    (setq evil-split-window-below t)
     :config
-    (add-hook 'lsp-mode-hook #'lsp-enable-which-key-integration))
+    (evil-mode 1)
 
-  ;; Hover documentation, sideline diagnostics/code actions and peek navigation.
-  (use-package lsp-ui
+  (evil-define-key '(normal visual) 'global
+    (kbd "J") #'evil-scroll-down
+    (kbd "K") #'evil-scroll-up))
+
+  (use-package evil-collection
     :ensure t
-    :commands lsp-ui-mode
-    :hook (lsp-mode . lsp-ui-mode)
-    :init
-    (setq lsp-ui-doc-enable t
-          lsp-ui-doc-position 'at-point
-          lsp-ui-doc-delay 0.35
-          lsp-ui-sideline-enable t
-          lsp-ui-sideline-show-diagnostics t
-          lsp-ui-sideline-show-code-actions t
-          lsp-ui-sideline-show-hover nil
-          lsp-ui-sideline-delay 0.3
-          lsp-ui-peek-enable t))
-#+end_src
-
-** C and C++
-#+begin_src emacs-lisp
-  ;; clangd is selected automatically by lsp-mode for C and C++ buffers.
-  ;; For reliable project-wide navigation, provide compile_commands.json
-  ;; (e.g. configure CMake with -DCMAKE_EXPORT_COMPILE_COMMANDS=ON).
-#+end_src
-
-** Java
-#+begin_src emacs-lisp
-  ;; lsp-java downloads and manages Eclipse JDT Language Server on first use.
-  ;; A JDK and JAVA_HOME must still be available in the environment.
-  (use-package lsp-java
-    :ensure t
-    :after lsp-mode
-    :init
-    (setq lsp-java-workspace-dir
-          (file-name-as-directory
-           (expand-file-name "workspace/" user-emacs-directory))
-          lsp-java-vmargs '("-Xmx2G" "-XX:+UseG1GC"))
+    :demand t
+    :after evil
     :config
-    (setq lsp-java-format-enabled t
-          lsp-java-save-actions-organize-imports t
-          lsp-java-signature-help-enabled t))
+    (setq evil-collection-mode-list '(dashboard dired ibuffer))
+    (evil-collection-init))
 #+end_src
 
-** Python
+** General Keybinds
+*** Keybinds
 #+begin_src emacs-lisp
-  ;; Pyright provides type analysis, completion and import suggestions.
-  ;; The helper is also used for python-ts-mode on newer Emacs versions.
-  (defun dt/python-lsp-setup ()
-    "Start Pyright for the current Python buffer."
-    (require 'lsp-pyright)
-    (lsp-deferred))
-
-  (use-package lsp-pyright
+  (use-package general
     :ensure t
+    :demand t
+    :config
+    (general-evil-setup)
+
+    (general-create-definer dt/leader-keys
+      :states '(normal insert visual emacs)
+      :keymaps 'override
+      :prefix "SPC"
+      :global-prefix "M-SPC")
+
+    (dt/leader-keys
+      "." '(:ignore t :wk "Files")
+      ". ." '(find-file :wk "Files Open")
+      ". c" '((lambda () (interactive) (find-file "~/.config/emacs/config.org")) :wk "Edit GNU Emacs config")
+      ". r" '((lambda () (interactive) (load-file "~/.config/emacs/init.el")) :wk "Reload GNU Emacs Config")
+      ". t" '(spawn-shell :wk "Spawn Shell")
+      ". q" '(spawn-quick-shell :wk "Quickly Spawn Shell")
+      "TAB TAB" '(comment-line :wk "Comment Line")))
+#+end_src
+
+*** Functions
+#+begin_src emacs-lisp 
+  (defun spawn-shell (name)
+    (interactive "MName of shell buffer to create: ")
+    (pop-to-buffer (get-buffer-create (generate-new-buffer-name name)))
+    (shell (current-buffer)))
+#+end_src
+
+* Advanced Plugins
+** Autocomplete
+*** Corfu
+#+begin_src emacs-lisp
+(use-package corfu
+  :ensure t
+  :init
+  (global-corfu-mode)
+
+  :custom
+  ;; Automatically show completion candidates
+  (corfu-auto t)
+  (corfu-auto-delay 0.15)
+  (corfu-auto-prefix 2)
+
+  ;; Allow cycling through candidates
+  (corfu-cycle t)
+
+  ;; Do not automatically select the first candidate
+  (corfu-preselect 'prompt)
+
+  :bind
+  (:map corfu-map
+        ("C-j" . corfu-next)
+        ("C-k" . corfu-previous)
+        ("C-l" . corfu-insert)))
+#+end_src
+
+*** Cape
+#+begin_src emacs-lisp
+  (use-package cape
+    :ensure t
+    :demand t
     :init
-    (setq lsp-pyright-langserver-command "pyright"
-          lsp-pyright-type-checking-mode "basic")
-    :hook ((python-mode . dt/python-lsp-setup)
-           (python-ts-mode . dt/python-lsp-setup)))
+    (add-hook 'completion-at-point-functions #'cape-dabbrev)
+    (add-hook 'completion-at-point-functions #'cape-file))
 #+end_src
 
-** TypeScript
+*** Yasnippet
 #+begin_src emacs-lisp
-  ;; typescript-mode covers .ts and .tsx files.  lsp-mode uses
-  ;; typescript-language-server (ts-ls) for these buffers.
-  (use-package typescript-mode
-    :ensure t
-    :mode ("\\.tsx?\\'" . typescript-mode)
-    :hook ((typescript-mode . lsp-deferred)
-           (typescript-ts-mode . lsp-deferred)
-           (tsx-ts-mode . lsp-deferred)))
+(use-package yasnippet
+  :ensure t
+  :demand t
+  :config
+  (yas-global-mode 1))
 #+end_src
 
-** Bash
+** Lsp
+*** Eglot
 #+begin_src emacs-lisp
-  ;; Bash files use the built-in sh-mode.  lsp-mode starts bash-language-server
-  ;; for supported sh-mode buffers.
-  (add-to-list 'auto-mode-alist '("\\.bash\\'" . sh-mode))
+  (use-package eglot
+    :ensure nil
+    :commands (eglot eglot-ensure)
+
+    :hook
+    (
+     (c-mode . eglot-ensure)
+     (c++-mode . eglot-ensure)
+     (c-ts-mode . eglot-ensure)
+     (c++-ts-mode . eglot-ensure)
+     (sh-mode . eglot-ensure)
+     (py-mode . eglot-ensure)
+     (rs-mode . eglot-ensure)
+     (zig-mode . eglot-ensure)
+     (ts-mode . eglot-ensure)
+     (js-mode . eglot-ensure)
+     )
+
+    :config
+    (setq eglot-autoshutdown t))
 #+end_src
-
-** Emacs Lisp
-#+begin_src emacs-lisp
-  ;; Emacs Lisp already has strong native editor support: Eldoc documentation,
-  ;; checkdoc style checks, completion-at-point, xref and byte compilation.
-  (use-package elsa
-    :ensure t
-    :defer t)
-
-  (defun dt/elisp-enable-elsa-lsp ()
-    "Start the experimental Elsa LSP only in configured Eask/Cask projects."
-    (let ((project-root
-           (or (locate-dominating-file default-directory "Eask")
-               (locate-dominating-file default-directory "Cask"))))
-      (when (and project-root
-                 (file-exists-p (expand-file-name "Elsafile.el" project-root))
-                 (or (executable-find "eask")
-                     (executable-find "cask")))
-        (when (require 'elsa-lsp nil t)
-          (elsa-lsp-register)
-          (lsp-deferred)))))
-
-  (defun dt/elisp-development-setup ()
-    "Enable Emacs Lisp documentation, style checks and optional Elsa LSP."
-    (eldoc-mode 1)
-    (require 'checkdoc)
-    (checkdoc-minor-mode 1)
-    ;; elisp-flymake is built in on Emacs versions that provide it.
-    (when (require 'elisp-flymake nil t)
-      (flymake-mode 1))
-    (dt/elisp-enable-elsa-lsp))
-
-  (add-hook 'emacs-lisp-mode-hook #'dt/elisp-development-setup)
-#+end_src
-
-
