@@ -3,10 +3,10 @@
 #+DESCRIPTION: A GNU Emacs Config
 #+STARTUP: showeverything
 #+OPTIONS: toc:4
+#+PROPERTY: header-args:emacs-lisp :tangle config.el
 
 * TABLE OF CONTENTS :toc:
 - [[#important-setup][IMPORTANT SETUP]]
-  - [[#prerequisit][Prerequisit]]
   - [[#package-manager][Package Manager]]
   - [[#basic-settings][Basic Settings]]
 - [[#basic-plugins][BASIC PLUGINS]]
@@ -15,16 +15,15 @@
   - [[#which-key][Which Key]]
   - [[#evil-mode][Evil Mode]]
   - [[#general-keybinds][General Keybinds]]
+  - [[#fuzzy-finder][Fuzzy Finder]]
+  - [[#buffers-and-windows][Buffers and Windows]]
+  - [[#terminal][Terminal]]
+  - [[#jupyter-and-jupyterlab][Jupyter and JupyterLab]]
 - [[#advanced-plugins][Advanced Plugins]]
   - [[#autocomplete][Autocomplete]]
   - [[#lsp][Lsp]]
 
 * IMPORTANT SETUP
-** Prerequisit
-#+begin_src emacs-lisp
-  ;; -*- lexical-binding: nil -*-
-#+end_src
-
 ** Package Manager
 #+begin_src emacs-lisp
   (defvar elpaca-installer-version 0.12)
@@ -32,10 +31,10 @@
   (defvar elpaca-builds-directory (expand-file-name "builds/" elpaca-directory))
   (defvar elpaca-sources-directory (expand-file-name "sources/" elpaca-directory))
   (defvar elpaca-order '(elpaca :repo "https://github.com/progfolio/elpaca.git"
-  			      :ref nil :depth 1 :inherit ignore
-  			      :files (:defaults "elpaca-test.el" (:exclude "extensions"))
-  			      :build (:not elpaca-activate)))
-  (let* ((repo  (expand-file-name "elpaca/" elpaca-sources-directory))
+                                :ref nil :depth 1 :inherit ignore
+                                :files (:defaults "elpaca-test.el" (:exclude "extensions"))
+                                :build (:not elpaca-activate)))
+  (let* ((repo (expand-file-name "elpaca/" elpaca-sources-directory))
          (build (expand-file-name "elpaca/" elpaca-builds-directory))
          (order (cdr elpaca-order))
          (default-directory repo))
@@ -44,25 +43,26 @@
       (make-directory repo t)
       (when (<= emacs-major-version 28) (require 'subr-x))
       (condition-case-unless-debug err
-  	(if-let* ((buffer (pop-to-buffer-same-window "*elpaca-bootstrap*"))
-  		  ((zerop (apply #'call-process `("git" nil ,buffer t "clone"
-  						  ,@(when-let* ((depth (plist-get order :depth)))
-  						      (list (format "--depth=%d" depth) "--no-single-branch"))
-  						  ,(plist-get order :repo) ,repo))))
-  		  ((zerop (call-process "git" nil buffer t "checkout"
-  					(or (plist-get order :ref) "--"))))
-  		  (emacs (concat invocation-directory invocation-name))
-  		  ((zerop (call-process emacs nil buffer nil "-Q" "-L" "." "--batch"
-  					"--eval" "(byte-recompile-directory \".\" 0 'force)")))
-  		  ((require 'elpaca))
-  		  ((elpaca-generate-autoloads "elpaca" repo)))
-  	    (progn (message "%s" (buffer-string)) (kill-buffer buffer))
-  	  (error "%s" (with-current-buffer buffer (buffer-string))))
+          (if-let* ((buffer (pop-to-buffer-same-window "*elpaca-bootstrap*"))
+                    ((zerop (apply #'call-process `("git" nil ,buffer t "clone"
+                                                    ,@(when-let* ((depth (plist-get order :depth)))
+                                                        (list (format "--depth=%d" depth) "--no-single-branch"))
+                                                    ,(plist-get order :repo) ,repo))))
+                    ((zerop (call-process "git" nil buffer t "checkout"
+                                          (or (plist-get order :ref) "--"))))
+                    (emacs (concat invocation-directory invocation-name))
+                    ((zerop (call-process emacs nil buffer nil "-Q" "-L" "." "--batch"
+                                          "--eval" "(byte-recompile-directory \".\" 0 'force)")))
+                    ((require 'elpaca))
+                    ((elpaca-generate-autoloads "elpaca" repo)))
+              (progn (message "%s" (buffer-string)) (kill-buffer buffer))
+            (error "%s" (with-current-buffer buffer (buffer-string))))
         ((error) (warn "%s" err) (delete-directory repo 'recursive))))
     (unless (require 'elpaca-autoloads nil t)
       (require 'elpaca)
       (elpaca-generate-autoloads "elpaca" repo)
       (let ((load-source-file-function nil)) (load "./elpaca-autoloads"))))
+
   (add-hook 'after-init-hook #'elpaca-process-queues)
   (elpaca `(,@elpaca-order))
   (elpaca elpaca-use-package
@@ -73,9 +73,9 @@
 *** Font
 #+begin_src emacs-lisp
   (set-face-attribute 'default nil
-  		    :font "VictorMono Nerd Font"
-  		    :height 130
-  		    :weight 'regular)
+                      :font "VictorMono Nerd Font"
+                      :height 130
+                      :weight 'regular)
 #+end_src
 
 *** Theme
@@ -88,15 +88,41 @@
   (menu-bar-mode -1)
   (tool-bar-mode -1)
   (scroll-bar-mode -1)
-  (global-display-line-numbers-mode 1)
-  (global-visual-line-mode t)
+
+  ;; Line numbers are useful in code and text buffers, but can become expensive
+  ;; in very large buffers.  Skip them above this size threshold.
+  (defvar my/display-line-numbers-max-buffer-size 200000
+    "Maximum buffer size in characters for automatic line numbers.")
+
+  (defun my/maybe-enable-line-numbers ()
+    "Enable line numbers in reasonably sized programming and text buffers."
+    (when (< (buffer-size) my/display-line-numbers-max-buffer-size)
+      (display-line-numbers-mode 1)))
+
+  (add-hook 'prog-mode-hook #'my/maybe-enable-line-numbers)
+  (add-hook 'text-mode-hook #'my/maybe-enable-line-numbers)
+
+  ;; Soft wrapping is generally useful for prose, but needlessly costly in
+  ;; some code, generated, and log buffers.  Restrict it to text modes.
+  (add-hook 'text-mode-hook #'visual-line-mode)
+
+  ;; Keep Emacs responsive when opening files with exceptionally long lines.
+  (when (fboundp 'global-so-long-mode)
+    (global-so-long-mode 1))
 #+end_src
 
 *** Other
 #+begin_src emacs-lisp
-  (setq make-backup-files nil)
-  (setq inhibit-startup-message t)
+  (setq make-backup-files nil
+        inhibit-startup-message t)
   (electric-pair-mode 1)
+
+  ;; Report startup time so changes can be compared objectively.
+  (add-hook 'emacs-startup-hook
+            (lambda ()
+              (message "Emacs ready in %.2fs (%d garbage collections)"
+                       (float-time (time-subtract after-init-time before-init-time))
+                       gcs-done)))
 #+end_src
 
 * BASIC PLUGINS
@@ -105,74 +131,72 @@
 #+begin_src emacs-lisp
   (use-package toc-org
     :ensure t
-    :commands toc-org-enable
-    :init (add-hook 'org-mode-look 'toc-org-enable)
-  (toc-org-mode))
+    :hook (org-mode . toc-org-enable))
 #+end_src
 
-*** Org Bullets
+*** Org Bullets and Indentation
 #+begin_src emacs-lisp
-  (add-hook 'org-mode-hook 'org-indent-mode
-  	  (use-package org-bullets :ensure t :demand t)
-  	  (add-hook 'org-mode-hook (lambda () (org-bullets-mode 1))))
+  (add-hook 'org-mode-hook #'org-indent-mode)
+
+  (use-package org-bullets
+    :ensure t
+    :hook (org-mode . org-bullets-mode))
 #+end_src
 
 *** Org Tempo
 #+begin_src emacs-lisp
-  (require 'org-tempo)
+  (with-eval-after-load 'org
+    (require 'org-tempo))
 #+end_src
 
 ** Sudo Edit
 #+begin_src emacs-lisp
   (use-package sudo-edit
-    :ensure t)
+    :ensure t
+    :commands (sudo-edit))
 #+end_src
 
 ** Which Key
 #+begin_src emacs-lisp
   (use-package which-key
     :ensure t
-    :init
-    (which-key-mode 1)
-    :config
-    (setq which-key-side-window-location 'bottom
-  	which-key-sort-order #'which-key-key-order-alpha
-  	which-key-sort-uppercase-first nil
-  	which-key-add-column-padding 1
-  	which-key-max-display-column nil
-  	which-key-min-display-lines 6
-  	which-key-side-window-slot -10
-  	which-key-side-window-max-height 0.25
-  	which-key-idle-delay 0.8
-  	which-key-max-description-length 25
-  	which-key-allow-imprecise-window-fit t
-  	which-key-seperator "->" ))
+    :hook (after-init . which-key-mode)
+    :custom
+    (which-key-side-window-location 'bottom)
+    (which-key-sort-order #'which-key-key-order-alpha)
+    (which-key-sort-uppercase-first nil)
+    (which-key-add-column-padding 1)
+    (which-key-max-display-column nil)
+    (which-key-min-display-lines 6)
+    (which-key-side-window-slot -10)
+    (which-key-side-window-max-height 0.25)
+    (which-key-idle-delay 0.8)
+    (which-key-max-description-length 25)
+    (which-key-allow-imprecise-window-fit t)
+    (which-key-separator " -> "))
 #+end_src
-
 
 ** Evil Mode
 #+begin_src emacs-lisp
   (use-package evil
     :ensure t
-    :demand t
     :init
-    (setq evil-want-integration t)
-    (setq evil-want-keybinding nil)
-    (setq evil-vsplit-window-right t)
-    (setq evil-split-window-below t)
+    (setq evil-want-integration t
+          evil-want-keybinding nil
+          evil-vsplit-window-right t
+          evil-split-window-below t)
     :config
     (evil-mode 1)
-
-  (evil-define-key '(normal visual) 'global
-    (kbd "J") #'evil-scroll-down
-    (kbd "K") #'evil-scroll-up))
+    (evil-define-key '(normal visual) 'global
+      (kbd "J") #'evil-scroll-down
+      (kbd "K") #'evil-scroll-up))
 
   (use-package evil-collection
     :ensure t
-    :demand t
     :after evil
-    :config
+    :init
     (setq evil-collection-mode-list '(dashboard dired ibuffer))
+    :config
     (evil-collection-init))
 #+end_src
 
@@ -194,66 +218,324 @@
     (dt/leader-keys
       "." '(:ignore t :wk "Files")
       ". ." '(find-file :wk "Files Open")
-      ". c" '((lambda () (interactive) (find-file "~/.config/emacs/config.org")) :wk "Edit GNU Emacs config")
-      ". r" '((lambda () (interactive) (load-file "~/.config/emacs/init.el")) :wk "Reload GNU Emacs Config")
-      ". t" '(spawn-shell :wk "Spawn Shell")
+      ". c" '((lambda () (interactive)
+               (find-file (expand-file-name "config.org" user-emacs-directory)))
+             :wk "Edit GNU Emacs config")
+      ". r" '((lambda () (interactive) (load-file user-init-file))
+             :wk "Reload GNU Emacs Config")
+      ". t" '(spawn-shell :wk "Spawn Shell (shell-mode)")
       ". q" '(spawn-quick-shell :wk "Quickly Spawn Shell")
+
+      "f" '(:ignore t :wk "Files")
+      "f f" '(my/find-file :wk "Fuzzy find file")
+
+      "b" '(:ignore t :wk "Buffers")
+      "b b" '(consult-buffer :wk "Switch buffer")
+      "b n" '(next-buffer :wk "Next buffer")
+      "b p" '(previous-buffer :wk "Previous buffer")
+      "b N" '(my/new-empty-buffer :wk "New empty buffer")
+      "b d" '(kill-current-buffer :wk "Kill current buffer")
+
+      "w" '(:ignore t :wk "Windows")
+      "w v" '(split-window-right :wk "Split right")
+      "w s" '(split-window-below :wk "Split below")
+      "w h" '(windmove-left :wk "Move to left window")
+      "w j" '(windmove-down :wk "Move to lower window")
+      "w k" '(windmove-up :wk "Move to upper window")
+      "w l" '(windmove-right :wk "Move to right window")
+      "w w" '(other-window :wk "Other window")
+      "w d" '(delete-window :wk "Delete window")
+      "w o" '(delete-other-windows :wk "Delete other windows")
+      "w =" '(balance-windows :wk "Balance windows")
+      "w +" '(enlarge-window :wk "Increase window height")
+      "w -" '(shrink-window :wk "Decrease window height")
+      "w >" '(enlarge-window-horizontally :wk "Increase window width")
+      "w <" '(shrink-window-horizontally :wk "Decrease window width")
+      "w u" '(winner-undo :wk "Undo window layout")
+      "w r" '(winner-redo :wk "Redo window layout")
+
+      "t" '(:ignore t :wk "Terminal")
+      "t t" '(vterm :wk "Open terminal")
+      "t n" '(my/vterm-new :wk "New terminal")
+      "t o" '(vterm-other-window :wk "Open terminal in other window")
+
+      "j" '(:ignore t :wk "Jupyter")
+      "j r" '(jupyter-run-repl :wk "Start Jupyter REPL")
+      "j l" '(my/jupyter-lab :wk "Start JupyterLab in browser")
+      "j q" '(my/jupyter-lab-stop :wk "Stop JupyterLab")
+      "j e" '(org-babel-execute-src-block :wk "Execute Org source block")
+      "j s" '(org-babel-switch-to-session :wk "Switch to Org session")
+
       "TAB TAB" '(comment-line :wk "Comment Line")))
 #+end_src
 
 *** Functions
-#+begin_src emacs-lisp 
+#+begin_src emacs-lisp
+  (defun my/new-empty-buffer ()
+    "Create and switch to a new empty buffer."
+    (interactive)
+    (let ((buffer (generate-new-buffer "untitled")))
+      (switch-to-buffer buffer)
+      (funcall initial-major-mode)))
+
   (defun spawn-shell (name)
+    "Create and switch to a shell buffer named NAME."
     (interactive "MName of shell buffer to create: ")
     (pop-to-buffer (get-buffer-create (generate-new-buffer-name name)))
     (shell (current-buffer)))
+
+  (defun spawn-quick-shell ()
+    "Switch to a reusable shell buffer named *quick-shell*."
+    (interactive)
+    (let ((buffer (get-buffer-create "*quick-shell*")))
+      (pop-to-buffer buffer)
+      (shell buffer)))
+#+end_src
+
+** Fuzzy Finder
+The completion stack below combines Vertico's vertical minibuffer UI,
+Orderless' flexible matching, Marginalia annotations, and Consult's file and
+buffer commands.
+
+#+begin_src emacs-lisp
+  (use-package vertico
+    :ensure t
+    :init
+    (vertico-mode 1)
+    :custom
+    (vertico-cycle t))
+
+  (use-package orderless
+    :ensure t
+    :init
+    (setq completion-styles '(orderless basic)
+          completion-category-defaults nil
+          completion-category-overrides
+          '((file (styles orderless partial-completion))))
+    :custom
+    (orderless-matching-styles
+     '(orderless-flex orderless-literal orderless-regexp)))
+
+  (use-package marginalia
+    :ensure t
+    :init
+    (marginalia-mode 1))
+
+  (use-package consult
+    :ensure t
+    :commands (consult-buffer consult-fd consult-find)
+    :bind (("C-x b" . consult-buffer))
+    :custom
+    (consult-fd-args
+     '((if (executable-find "fdfind" 'remote) "fdfind" "fd")
+       "--full-path --color=never --hidden --exclude .git")))
+
+  (require 'project)
+
+  (defun my/find-file ()
+    "Fuzzy-search files in the current project or directory."
+    (interactive)
+    (let* ((project (project-current nil))
+           (directory (if project (project-root project) default-directory)))
+      (cond
+       ((and (or (executable-find "fd") (executable-find "fdfind"))
+             (fboundp 'consult-fd))
+        (consult-fd directory))
+       ((and (executable-find "find") (fboundp 'consult-find))
+        (consult-find directory))
+       (t
+        (call-interactively #'find-file)))))
+#+end_src
+
+** Buffers and Windows
+In Emacs, a *buffer* contains text or process output. A *window* is a pane
+that displays a buffer; splitting and resizing therefore operate on windows.
+
+#+begin_src emacs-lisp
+  (require 'windmove)
+  (require 'winner)
+  (winner-mode 1)
+#+end_src
+
+** Terminal
+Vterm is a full terminal emulator. It launches the user's login shell by
+default, with a fallback to an installed Fish, Zsh, Bash, or POSIX shell.
+
+#+begin_src emacs-lisp
+  (defun my/detect-vterm-shell ()
+    "Return the configured login shell or an available supported shell."
+    (let* ((env-shell (getenv "SHELL"))
+           (login-shell
+            (and env-shell
+                 (if (file-name-absolute-p env-shell)
+                     (and (file-executable-p env-shell) env-shell)
+                   (executable-find env-shell)))))
+      (or login-shell
+          (executable-find "fish")
+          (executable-find "zsh")
+          (executable-find "bash")
+          (executable-find "sh")
+          "/bin/sh")))
+
+  (use-package vterm
+    :ensure t
+    :commands (vterm vterm-other-window)
+    :init
+    (setq vterm-shell (my/detect-vterm-shell)
+          vterm-max-scrollback 10000))
+
+  (defun my/vterm-new ()
+    "Create a new, numbered vterm buffer and switch to it."
+    (interactive)
+    (require 'vterm)
+    (let* ((base vterm-buffer-name)
+           (number 2))
+      (while (get-buffer (format "%s<%d>" base number))
+        (setq number (1+ number)))
+      (let ((current-prefix-arg number))
+        (call-interactively #'vterm))))
+#+end_src
+
+** Jupyter and JupyterLab
+Emacs uses Org Babel with persistent Jupyter kernels for notebook-style work
+inside `.org` files. JupyterLab remains available in the system browser when a
+full `.ipynb` interface or richer widget support is needed.
+
+#+begin_src emacs-lisp
+  (use-package jupyter
+    :ensure t
+    :after org
+    :commands (jupyter-run-repl)
+    :config
+    ;; Load Jupyter-backed Org Babel blocks after the Jupyter package is ready.
+    (require 'ob)
+    (require 'ob-jupyter)
+    ;; Jupyter must be loaded last in Org Babel's language list.
+    (setq org-babel-load-languages
+          (append (assq-delete-all 'jupyter org-babel-load-languages)
+                  '((jupyter . t))))
+    (org-babel-do-load-languages
+     'org-babel-load-languages
+     org-babel-load-languages)
+
+    ;; Jupyter source blocks require a session.  Use one persistent Python
+    ;; session by default; override :session or :kernel per block if needed.
+    (setq org-babel-default-header-args:jupyter-python
+          '((:session . "py")
+            (:kernel . "emacs-python"))))
+
+  (defvar my/jupyter-lab-process nil
+    "Process running the JupyterLab server started by Emacs.")
+
+  (defun my/jupyter-lab--process-filter (process output)
+    "Insert PROCESS output and open its local JupyterLab URL once available."
+    (when (buffer-live-p (process-buffer process))
+      (with-current-buffer (process-buffer process)
+        (let ((inhibit-read-only t))
+          (goto-char (point-max))
+          (insert output)
+          (unless (process-get process 'my/jupyter-url-opened)
+            (when (re-search-backward
+                   "https?://\\(?:localhost\\|127\\.0\\.0\\.1\\):[0-9]+/lab\\(?:\\?token=[[:alnum:]]+\\)?"
+                   nil t)
+              (let ((url (match-string-no-properties 0)))
+                (process-put process 'my/jupyter-url-opened t)
+                (condition-case err
+                    (browse-url url)
+                  (error
+                   (message "Could not open JupyterLab automatically: %s" err))))))))))
+
+  (defun my/jupyter-lab--sentinel (process event)
+    "Report when the Emacs-managed JupyterLab PROCESS exits."
+    (when (memq (process-status process) '(exit signal))
+      (message "JupyterLab server stopped: %s" event)))
+
+  (defun my/jupyter-lab-running-p ()
+    "Return non-nil when the JupyterLab server started by Emacs is running."
+    (and (processp my/jupyter-lab-process)
+         (process-live-p my/jupyter-lab-process)))
+
+  (defun my/jupyter-lab ()
+    "Start JupyterLab for the current project and open it in the web browser."
+    (interactive)
+    (let* ((jupyter (or (executable-find "jupyter")
+                        (executable-find "jupyter-lab")
+                        (user-error "Cannot find `jupyter` or `jupyter-lab` on exec-path")))
+           (is-jupyter-lab (string= (file-name-nondirectory jupyter) "jupyter-lab"))
+           (command (if is-jupyter-lab
+                        (list jupyter "--no-browser" "--ServerApp.open_browser=False"
+                              "--ServerApp.ip=127.0.0.1")
+                      (list jupyter "lab" "--no-browser"
+                            "--ServerApp.open_browser=False"
+                            "--ServerApp.ip=127.0.0.1")))
+           (project (project-current nil))
+           (default-directory (if project (project-root project) default-directory)))
+      (if (my/jupyter-lab-running-p)
+          (pop-to-buffer (process-buffer my/jupyter-lab-process))
+        (let* ((buffer (get-buffer-create "*jupyter-lab*"))
+               (process
+                (make-process :name "jupyter-lab"
+                              :buffer buffer
+                              :command command
+                              :connection-type 'pipe
+                              :noquery t
+                              :filter #'my/jupyter-lab--process-filter
+                              :sentinel #'my/jupyter-lab--sentinel)))
+          (setq my/jupyter-lab-process process)
+          (pop-to-buffer buffer)
+          (message "Starting JupyterLab in %s; the browser will open when the server is ready."
+                   default-directory)))))
+
+  (defun my/jupyter-lab-stop ()
+    "Stop the JupyterLab server started by `my/jupyter-lab'."
+    (interactive)
+    (if (my/jupyter-lab-running-p)
+        (progn
+          (interrupt-process my/jupyter-lab-process)
+          (message "Sent interrupt to JupyterLab server."))
+      (message "No Emacs-managed JupyterLab server is running.")))
 #+end_src
 
 * Advanced Plugins
 ** Autocomplete
 *** Corfu
 #+begin_src emacs-lisp
-(use-package corfu
-  :ensure t
-  :init
-  (global-corfu-mode)
-
-  :custom
-  ;; Automatically show completion candidates
-  (corfu-auto t)
-  (corfu-auto-delay 0.15)
-  (corfu-auto-prefix 2)
-
-  ;; Allow cycling through candidates
-  (corfu-cycle t)
-
-  ;; Do not automatically select the first candidate
-  (corfu-preselect 'prompt)
-
-  :bind
-  (:map corfu-map
-        ("C-j" . corfu-next)
-        ("C-k" . corfu-previous)
-        ("C-l" . corfu-insert)))
+  (use-package corfu
+    :ensure t
+    :init
+    (global-corfu-mode 1)
+    :custom
+    (corfu-auto t)
+    (corfu-auto-delay 0.15)
+    (corfu-auto-prefix 2)
+    (corfu-cycle t)
+    (corfu-preselect 'prompt)
+    :bind
+    (:map corfu-map
+          ("C-j" . corfu-next)
+          ("C-k" . corfu-previous)
+          ("C-l" . corfu-insert)))
 #+end_src
 
 *** Cape
 #+begin_src emacs-lisp
+  (defun my/setup-cape-completion ()
+    "Add Cape completion sources locally in programming buffers."
+    (require 'cape)
+    (add-hook 'completion-at-point-functions #'cape-dabbrev 90 t)
+    (add-hook 'completion-at-point-functions #'cape-file 90 t))
+
   (use-package cape
     :ensure t
-    :demand t
-    :init
-    (add-hook 'completion-at-point-functions #'cape-dabbrev)
-    (add-hook 'completion-at-point-functions #'cape-file))
+    :hook (prog-mode . my/setup-cape-completion))
 #+end_src
 
 *** Yasnippet
 #+begin_src emacs-lisp
-(use-package yasnippet
-  :ensure t
-  :demand t
-  :config
-  (yas-global-mode 1))
+  (use-package yasnippet
+    :ensure t
+    :hook ((prog-mode . yas-minor-mode)
+           (text-mode . yas-minor-mode)))
 #+end_src
 
 ** Lsp
@@ -262,21 +544,17 @@
   (use-package eglot
     :ensure nil
     :commands (eglot eglot-ensure)
-
-    :hook
-    (
-     (c-mode . eglot-ensure)
-     (c++-mode . eglot-ensure)
-     (c-ts-mode . eglot-ensure)
-     (c++-ts-mode . eglot-ensure)
-     (sh-mode . eglot-ensure)
-     (py-mode . eglot-ensure)
-     (rs-mode . eglot-ensure)
-     (zig-mode . eglot-ensure)
-     (ts-mode . eglot-ensure)
-     (js-mode . eglot-ensure)
-     )
-
+    :hook ((c-mode . eglot-ensure)
+           (c++-mode . eglot-ensure)
+           (c-ts-mode . eglot-ensure)
+           (c++-ts-mode . eglot-ensure)
+           (sh-mode . eglot-ensure)
+           (python-mode . eglot-ensure)
+           (rust-mode . eglot-ensure)
+           (zig-mode . eglot-ensure)
+           (typescript-mode . eglot-ensure)
+           (js-mode . eglot-ensure))
     :config
-    (setq eglot-autoshutdown t))
+    (setq eglot-autoshutdown t
+          read-process-output-max (* 1024 1024)))
 #+end_src

@@ -1,10 +1,8 @@
-# Blacklist ALL
 *
 .*
 
-# Whitelist
-!.gitignore
-!early-init.el
-!init.el
 !config.org
+!init.el
+!earyly-init.el
+!.gitignore
 !README.md
