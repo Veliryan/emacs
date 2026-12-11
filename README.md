@@ -1,10 +1,6 @@
-# Extended Emacs configuration
+# New functionality
 
-This version builds on the previously corrected Emacs configuration. `config.org` remains the source of truth; `init.el` tangles it to `config.el` only when needed.
-
-## New functionality
-
-### Fuzzy file and buffer finder
+## Fuzzy file and buffer finder
 
 The completion stack is:
 
@@ -17,7 +13,7 @@ The completion stack is:
 
 For the fastest file search, install `fd` on your system. Consult also detects the `fdfind` executable name used by some Debian/Ubuntu packages. Hidden files are included; `.git` itself is excluded, while `fd` continues to respect ignore rules.
 
-### Buffers and windows
+## Buffers and windows
 
 Emacs terminology:
 
@@ -44,7 +40,7 @@ Bindings (all after `SPC`):
 
 `winner-mode` keeps a history of window layouts for the undo/redo bindings.
 
-### Terminal
+## Terminal
 
 - `t t` opens the default Vterm buffer.
 - `t n` opens a new numbered terminal buffer.
@@ -60,7 +56,7 @@ sudo apt install build-essential cmake libtool-bin libvterm-dev
 
 The exact package names can vary by distribution. On the first use of `SPC t t`, Elpaca installs Vterm and Vterm may compile its module. If module support or build dependencies are missing, the terminal package will not start until those are installed.
 
-## Installation
+# Installation
 
 1. Back up `~/.config/emacs`.
 2. Extract this archive into `~/.config/emacs`, replacing the corresponding `early-init.el`, `init.el`, and `config.org`.
@@ -69,12 +65,12 @@ The exact package names can vary by distribution. On the first use of `SPC t t`,
 
 No generated `config.el` is included; it is produced automatically by `init.el`.
 
-## Validation
+# Validation
 
 The Org source blocks and Lisp delimiters were checked statically. Emacs is not installed in the build environment, so this archive has not been started or benchmarked in a real Emacs session.
 
 
-### Jupyter: Org Babel and JupyterLab
+## Jupyter: Org Babel and JupyterLab
 
 This configuration uses the `emacs-jupyter` package for persistent Jupyter
 kernels inside Org files. It also provides a command to start JupyterLab for
@@ -111,7 +107,7 @@ kernel is installed. `emacs-jupyter` can display several rich output types,
 including images, HTML, Markdown and LaTeX. Full Jupyter widgets are more
 appropriately handled by JupyterLab in the browser.
 
-#### Python and Jupyter installation
+### Python and Jupyter installation
 
 Create a dedicated environment (example for Linux):
 
@@ -141,7 +137,7 @@ one locally. The package is installed through Elpaca; the native ZeroMQ module
 is a separate system-level prerequisite. If the Emacs build lacks module
 support, `emacs-jupyter` cannot communicate with Jupyter kernels.
 
-#### JupyterLab server behavior
+### JupyterLab server behavior
 
 `SPC j l` starts `jupyter lab` in the current project root (or the current
 working directory if Emacs does not recognize a project). It binds the server
