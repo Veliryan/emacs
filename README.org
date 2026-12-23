@@ -1,0 +1,445 @@
+#+ TITLE: Veliryan's GNU Emacs config
+#+ AUTHOR: Veliryan
+#+ DESCRIPTION: None
+#+ STARTUP: showeverything
+#+ OPTION: toc:2
+
+* Table of Contents :toc:
+- [[#lexical-binding][Lexical Binding]]
+- [[#settings][Settings]]
+  - [[#functitonal-settings][Functitonal Settings]]
+  - [[#transparency-settings][Transparency Settings]]
+  - [[#electric-pair-mode-fine-tune][Electric Pair Mode Fine Tune]]
+  - [[#fonts-and-themes][Fonts and Themes]]
+- [[#package-manager][Package Manager]]
+  - [[#straightel][Straight.el]]
+  - [[#use-package][Use-Package]]
+- [[#basic-plugins][Basic Plugins]]
+  - [[#org-mode][Org Mode]]
+  - [[#evil][Evil]]
+  - [[#git][Git]]
+- [[#keybindings-generalel][Keybindings (general.el)]]
+- [[#buffer-move][Buffer Move]]
+- [[#terminal-vterm][Terminal (vterm)]]
+  - [[#terminal][Terminal]]
+  - [[#toggle-term][Toggle Term]]
+- [[#coding-features][Coding Features]]
+  - [[#tree-sitter][Tree Sitter]]
+  - [[#eglot][Eglot]]
+  - [[#autocomplete][Autocomplete]]
+  - [[#snippets][Snippets]]
+  - [[#formatting][Formatting]]
+
+* Lexical Binding
+#+begin_src emacs-lisp
+  ;; -*- lexical-binding: t; -*-
+#+end_src
+
+* Settings
+** Functitonal Settings
+#+begin_src emacs-lisp
+  (setq make-backup-files nil)
+  (hl-line-mode 0)
+  (display-line-numbers-mode 1)
+  (setq make-pointer-invisible t)
+  (electric-pair-mode 1)
+  (setq electric-pair-open-newline-between-pairs t)
+  (setq scroll-conservatively 10)
+  (setq scroll-margin 15)
+#+end_src
+** Transparency Settings
+#+begin_src emacs-lisp
+  (add-to-list 'default-frame-alist '(alpha-background . 90))
+  (set-frame-parameter nil 'alpha-background 90)
+#+end_src
+
+** Electric Pair Mode Fine Tune
+#+begin_src emacs-lisp
+  (defun my/org-electric-pair-inhibit (char)
+    "Prevent electric pairing of < in Org Mode."
+    (or (eq char ?<)
+        (electric-pair-default-inhibit char)))
+  (add-hook 'org-mode-hook
+            (lambda ()
+              (setq-local electric-pair-inhibit-predicate
+                          #'my/org-electric-pair-inhibit)))
+#+end_src
+
+** Fonts and Themes
+#+begin_src emacs-lisp
+  (load-theme 'tango-dark t)
+  (set-face-attribute 'default nil
+                      :font "UbuntuMono nerd Font Mono"
+                      :height 150
+                      :weight 'regular)
+#+end_src
+
+
+* Package Manager
+** Straight.el
+#+begin_src emacs-lisp
+  (defvar bootstrap-version)
+  (let ((bootstrap-file
+         (expand-file-name
+          "straight/repos/straight.el/bootstrap.el"
+          (or (bound-and-true-p straight-base-dir)
+              user-emacs-directory)))
+        (bootstrap-version 7))
+    (unless (file-exists-p bootstrap-file)
+      (with-current-buffer
+          (url-retrieve-synchronously
+           "https://raw.githubusercontent.com/radian-software/straight.el/develop/install.el"
+           'silent 'inhibit-cookies)
+        (goto-char (point-max))
+        (eval-print-last-sexp)))
+    (load bootstrap-file nil 'nomessage))
+#+end_src
+
+** Use-Package
+#+begin_src emacs-lisp
+  (straight-use-package 'use-package)
+#+end_src
+
+* Basic Plugins
+** Org Mode
+#+begin_src emacs-lisp
+  (use-package toc-org
+    :straight t
+    :hook (org-mode . toc-org-enable))
+  (add-hook 'org-mode-hook 'org-indent-mode)
+  (use-package org-bullets
+    :straight t
+    :hook (org-mode . org-bullets-mode))
+  (with-eval-after-load 'org
+    (require 'org-tempo))
+#+end_src
+
+** Evil
+#+begin_src emacs-lisp
+  (use-package evil
+    :straight t
+    :init
+    (setq evil-want-integration t
+  	evil-want-keybinding nil
+  	evil-want-C-u-scroll t
+  	evil-want-C-d-scroll t
+  	evil-vsplit-window-right t
+  	evil-split-window-below t)
+    (evil-mode 1))
+#+end_src
+
+** Git
+#+begin_src emacs-lisp
+  (use-package magit
+    :straight t
+    :commands (magit-status magit-blame)
+    :custom
+    (magit-diff-refine-hunk 'all))
+
+  (use-package evil-collection
+    :straight t
+    :after (evil magit)
+    :config
+    (evil-collection-init 'magit))
+#+end_src
+
+* Keybindings (general.el)
+#+begin_src emacs-lisp
+  (use-package general
+    :straight t
+    :config
+    (general-evil-setup)
+
+    (general-create-definer dt/leader-keys
+      :states '(normal insert visual emacs)
+      :keymaps 'override
+      :prefix "SPC"
+      :global-prefix "M-SPC")
+
+    (dt/leader-keys
+      ;; Universal Keymaps
+      "." '(:ignore t :wk "")
+      ". ." '(find-file :wk "")
+      ". d" '(dired :wk "")
+      ". c" '((lambda () (interactive) (find-file (expand-file-name "README.org" user-emacs-directory))) :wk "")
+      ". r" '((lambda () (interactive) (load-file user-init-file)) :wk "")
+
+      ;; Git
+      "g" '(:ignore t :wk "")
+      "g g" '(magit-status :wk "")
+      "g l" '(magit-log-all :wk "")
+      "g d" '(magit-diff-unstaged :wk "")
+      "g b" '(magit-blame :wk "")
+
+    ;; Toggle Keybinds
+    "t" '(:ignore t :wk "")
+    "t t" '(comment-line :wk "")
+    "t s" '(vterm-toggle-show :wk "")
+    "t h" '(vterm-toggle-hide :wk "")
+    "t =" '(apheleia-format-buffer :wk "")
+
+    ;; Buffer Keymaps
+    "b" '(:ignore t :wk "")
+    "b b" '(switch-to-buffer :wk "")
+    "b n" '(next-buffer :wk "")
+    "b p" '(previous-buffer :wk "")
+    "b c" '(kill-current-buffer :wk "")
+
+    ;; Buffer Move
+    "w" '(:ignore t :wk "Windows")
+    "w c" '(evil-window-delete :wk "Close window")
+    "w n" '(evil-window-new :wk "New window")
+    "w s" '(evil-window-split :wk "Horizontal split window")
+    "w v" '(evil-window-vsplit :wk "Vertical split window")
+    "w h" '(evil-window-left :wk "Window left")
+    "w j" '(evil-window-down :wk "Window down")
+    "w k" '(evil-window-up :wk "Window up")
+    "w l" '(evil-window-right :wk "Window right")
+    "w w" '(evil-window-next :wk "Goto next window")
+    "w H" '(buf-move-left :wk "Buffer move left")
+    "w J" '(buf-move-down :wk "Buffer move down")
+    "w K" '(buf-move-up :wk "Buffer move up")
+    "w L" '(buf-move-right :wk "Buffer move right")
+
+    ;; Language Diagnostics
+    "l" '(:ignore t :wk "")
+    "l s" '(eglot :wk "")
+    "l d" '(flymake-show-buffer-diagnostics :wk "")
+    "l n" '(flymake-goto-next-error :wk "")
+    "l p" '(flymake-goto-prev-error :wk "")
+
+    ;; Snippets
+    "s" '(:ignore t :wk "")
+    "s e" '(yas-expand :wk "")
+    "s i" '(yas-insert-snippet :wk "")
+    ))
+#+end_src
+
+* Buffer Move
+#+begin_src emacs-lisp
+  (require 'windmove)
+
+  ;;;###autoload
+  (defun buf-move-up ()
+    "Swap the current buffer and the buffer above the split.
+  If there is no split, ie now window above the current one, an
+  error is signaled."
+    (interactive)
+    (let* ((other-win (windmove-find-other-window 'up))
+  	 (buf-this-buf (window-buffer (selected-window))))
+      (if (null other-win)
+          (error "No window above this one")
+        (set-window-buffer (selected-window) (window-buffer other-win))
+        (set-window-buffer other-win buf-this-buf)
+        (select-window other-win))))
+
+  ;;;###autoload
+  (defun buf-move-down ()
+    "Swap the current buffer and the buffer under the split.
+  If there is no split, ie now window under the current one, an
+  error is signaled."
+    (interactive)
+    (let* ((other-win (windmove-find-other-window 'down))
+  	 (buf-this-buf (window-buffer (selected-window))))
+      (if (or (null other-win) 
+              (string-match "^ \\*Minibuf" (buffer-name (window-buffer other-win))))
+          (error "No window under this one")
+        (set-window-buffer (selected-window) (window-buffer other-win))
+        (set-window-buffer other-win buf-this-buf)
+        (select-window other-win))))
+
+  ;;;###autoload
+  (defun buf-move-left ()
+    "Swap the current buffer and the buffer on the left of the split.
+  If there is no split, ie now window on the left of the current
+  one, an error is signaled."
+    (interactive)
+    (let* ((other-win (windmove-find-other-window 'left))
+  	 (buf-this-buf (window-buffer (selected-window))))
+      (if (null other-win)
+          (error "No left split")
+        (set-window-buffer (selected-window) (window-buffer other-win))
+        (set-window-buffer other-win buf-this-buf)
+        (select-window other-win))))
+
+  ;;;###autoload
+  (defun buf-move-right ()
+    "Swap the current buffer and the buffer on the right of the split.
+  If there is no split, ie now window on the right of the current
+  one, an error is signaled."
+    (interactive)
+    (let* ((other-win (windmove-find-other-window 'right))
+  	 (buf-this-buf (window-buffer (selected-window))))
+      (if (null other-win)
+          (error "No right split")
+        (set-window-buffer (selected-window) (window-buffer other-win))
+        (set-window-buffer other-win buf-this-buf)
+        (select-window other-win))))
+#+end_src
+
+
+* Terminal (vterm)
+** Terminal
+NOTICE: In order to install vterm 'cmake' is required
+#+begin_src emacs-lisp
+  (use-package vterm
+    :straight t
+    :config
+    (setq shell-file-name "/usr/bin/bash"
+  	vterm-max-scrollback 5000))
+#+end_src
+
+** Toggle Term
+#+begin_src emacs-lisp
+  (use-package vterm-toggle
+    :straight t
+    :after vterm
+    :config
+    (setq vterm-toggle-fullscreen-p nil)
+    (setq vterm-toggle-scope 'project)
+    (add-to-list 'display-buffer-alist
+                 '((lambda (buffer-or-name _)
+                     (let ((buffer (get-buffer buffer-or-name)))
+                       (with-current-buffer buffer
+                         (or (equal major-mode 'vterm-mode)
+                             (string-prefix-p vterm-buffer-name (buffer-name buffer))))))
+                   (display-buffer-reuse-window display-buffer-at-bottom)
+                   (reusable-frames . visible)
+                   (window-height . 0.3))))
+#+end_src
+
+
+
+* Coding Features
+** Tree Sitter
+#+begin_src emacs-lisp
+  (use-package treesit
+    :ensure nil
+    :demand t
+    :config
+    (setq treesit-language-source-alist
+          '((bash "https://github.com/tree-sitter/tree-sitter-bash")
+            (c "https://github.com/tree-sitter/tree-sitter-c")
+            (cpp "https://github.com/tree-sitter/tree-sitter-cpp")
+            (css "https://github.com/tree-sitter/tree-sitter-css")
+            (go "https://github.com/tree-sitter/tree-sitter-go")
+            (html "https://github.com/tree-sitter/tree-sitter-html")
+            (java "https://github.com/tree-sitter/tree-sitter-java")
+            (javascript "https://github.com/tree-sitter/tree-sitter-javascript")
+            (json "https://github.com/tree-sitter/tree-sitter-json")
+            (python "https://github.com/tree-sitter/tree-sitter-python")
+            (toml "https://github.com/tree-sitter-grammars/tree-sitter-toml")
+            (typescript "https://github.com/tree-sitter/tree-sitter-typescript"
+                        nil "typescript")
+            (tsx "https://github.com/tree-sitter/tree-sitter-typescript"
+                 nil "tsx")
+            (yaml "https://github.com/tree-sitter-grammars/tree-sitter-yaml")))
+
+    (setq treesit-auto-install-grammar 'ask)
+
+    (require 'markdown-ts-mode)
+
+    (customize-set-variable
+     'treesit-enabled-modes
+     '(bash-ts-mode
+       c-ts-mode
+       c++-ts-mode
+       c-or-c++-ts-mode
+       css-ts-mode
+       go-ts-mode
+       html-ts-mode
+       java-ts-mode
+       js-ts-mode
+       json-ts-mode
+       markdown-ts-mode
+       python-ts-mode
+       toml-ts-mode
+       tsx-ts-mode
+       typescript-ts-mode
+       yaml-ts-mode)))
+#+end_src
+
+;; Kotlin support (no built-in Kotlin Tree-sitter mode)
+#+begin_src emacs-lisp
+  (use-package kotlin-mode
+    :straight t
+    :mode (("\\.kt\\'" . kotlin-mode)
+           ("\\.kts\\'" . kotlin-mode)))
+#+end_src
+
+;; XML support
+#+begin_src emacs-lisp
+  (add-to-list 'auto-mode-alist
+               '("\\.xml\\'" . nxml-mode))
+#+end_src
+
+** Eglot
+#+begin_src emacs-lisp
+  (use-package eglot
+    :ensure nil
+    :commands (eglot eglot-ensure)
+    :config
+    ;; HTML Tree-sitter mode
+    (add-to-list 'eglot-server-programs
+                 '(html-ts-mode
+                   . ("vscode-html-language-server" "--stdio")))
+
+    ;; Ambiguous C/C++ header files
+    (add-to-list 'eglot-server-programs
+                 '(c-or-c++-ts-mode . ("clangd"))))
+#+end_src
+
+** Autocomplete
+#+begin_src emacs-lisp
+  (use-package corfu
+    :straight t
+    :custom
+    (corfu-auto nil)
+    (corfu-cycle t)
+    (corfu-quit-no-match t)
+    :init
+    (global-corfu-mode 1)
+    :config
+
+    (keymap-set corfu-map "M-j" #'corfu-next)
+    (keymap-set corfu-map "M-k" #'corfu-previous)
+
+    (keymap-set corfu-map "M-<return>" #'corfu-insert))
+
+  (global-set-key (kbd "M-<tab>") #'completion-at-point)
+
+  (use-package cape
+    :straight t
+    :init
+    (add-hook 'completion-at-point-functions #'cape-file)
+    :bind
+    (("M-/" . cape-dabbrev)))
+#+end_src
+
+** Snippets
+#+begin_src emacs-lisp
+  (use-package yasnippet
+    :straight t
+    :init
+    (yas-global-mode 1))
+
+  (use-package yasnippet-snippets
+    :straight t
+    :after yasnippet)
+#+end_src
+
+
+** Formatting
+#+begin_src emacs-lisp
+  (use-package apheleia
+    :straight t
+    :commands (apheleia-format-buffer)
+    :config
+    ;; Use Prettier for Markdown
+    (add-to-list 'apheleia-mode-alist
+                 '(markdown-ts-mode . prettier))
+
+    ;; Use HTML Tidy for XML
+    (add-to-list 'apheleia-mode-alist
+                 '(nxml-mode . html-tidy)))
+#+end_src
