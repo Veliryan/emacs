@@ -20,9 +20,9 @@
   - [[#git][Git]]
 - [[#keybindings-generalel][Keybindings (general.el)]]
 - [[#buffer-move][Buffer Move]]
-- [[#terminal-vterm][Terminal (vterm)]]
-  - [[#terminal][Terminal]]
-  - [[#toggle-term][Toggle Term]]
+- [[#terminal][Terminal]]
+  - [[#vterm][Vterm]]
+  - [[#vterm-toggle][Vterm Toggle]]
 - [[#coding-features][Coding Features]]
   - [[#tree-sitter][Tree Sitter]]
   - [[#eglot][Eglot]]
@@ -38,14 +38,15 @@
 * Settings
 ** Functitonal Settings
 #+begin_src emacs-lisp
-  (setq make-backup-files nil)
-  (hl-line-mode 0)
+  (setq make-backup-files nil
+        make-pointer-invisible t
+        scroll-conservatively 10
+        scroll-margin 15
+        read-process-output-max (* 1024 1024))
+
   (display-line-numbers-mode 1)
-  (setq make-pointer-invisible t)
   (electric-pair-mode 1)
   (setq electric-pair-open-newline-between-pairs t)
-  (setq scroll-conservatively 10)
-  (setq scroll-margin 15)
 #+end_src
 ** Transparency Settings
 #+begin_src emacs-lisp
@@ -278,18 +279,18 @@
 #+end_src
 
 
-* Terminal (vterm)
-** Terminal
+* Terminal
+** Vterm
 NOTICE: In order to install vterm 'cmake' is required
 #+begin_src emacs-lisp
   (use-package vterm
     :straight t
     :config
-    (setq shell-file-name "/usr/bin/bash"
-  	vterm-max-scrollback 5000))
+    (setq vterm-shell "/usr/bin/bash")
+    (setq vterm-max-scrollback 5000))
 #+end_src
 
-** Toggle Term
+** Vterm Toggle
 #+begin_src emacs-lisp
   (use-package vterm-toggle
     :straight t
@@ -337,7 +338,9 @@ NOTICE: In order to install vterm 'cmake' is required
 
     (setq treesit-auto-install-grammar 'ask)
 
-    (require 'markdown-ts-mode)
+    (when (locate-library "markdown-ts-mode")
+      (autoload 'markdown-ts-mode "markdown-ts-mode" nil t)
+      (add-to-list 'auto-mode-alist '("\\.md\\'" . markdown-ts-mode)))
 
     (customize-set-variable
      'treesit-enabled-modes
